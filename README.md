@@ -2,7 +2,7 @@
 
 The Flask app behind most of the public pages on **https://monitor.mooramoora.org.au/**:
 the battery traffic light (`/basic/`), the Lodge kiosk (`/kiosk`), the public front page (`/`)
-and the MooraMoora mesh page (`/mesh`). It runs on pignus; see `CLAUDE.md` for a map of
+and the MooraMoora mesh page (`/mesh`). It runs on burgan; see `CLAUDE.md` for a map of
 routes, data sources and constraints.
 
 The traffic light is a glanceable status page for the Wombat Hollow microgrid batteries: one
@@ -17,12 +17,12 @@ endpoints of the existing `microgrid_remote_monitor` app every 5 s and turns the
 a traffic light.
 
 ```
-   server_app.py on pignus :8100     (microgrid_remote_monitor; data pushed from rubberduck)
+   server_app.py on burgan :8100     (microgrid_remote_monitor; data pushed from rubberduck)
             │
             │  GET /api/sppro/data
             │  GET /api/solis/data
             ▼
-   soc_traffic_light/app.py on pignus :8765
+   soc_traffic_light/app.py on burgan :8766
             │
             ▼
    Apache, monitor.mooramoora.org.au  →  browsers, bongo's kiosk screen (Lodge kitchen)
@@ -38,12 +38,14 @@ Default mapping (configurable on the CLI):
 | Orange | 40 – 70 % |
 | Red    | < 40 %    |
 
-## Deployment (pignus)
+## Deployment (burgan)
 
-The live instance runs on pignus from `~/soc_traffic_light` as `soc-traffic-light.service`:
+burgan is `burgan.arachnoid.net.au`; it took over pignus's services in December 2026.
+
+The live instance runs on burgan from `~/soc_traffic_light` as `soc-traffic-light.service`:
 
 ```
-venv/bin/python app.py --host 0.0.0.0 --port 8765 --upstream http://localhost:8100 \
+venv/bin/python app.py --host 0.0.0.0 --port 8766 --upstream http://localhost:8100 \
     --green-min 70 --orange-min 40 --site-name "Wombat Hollow Microgrid"
 ```
 
@@ -51,18 +53,18 @@ To deploy a change:
 
 ```bash
 git push
-ssh pignus 'cd ~/soc_traffic_light && git pull --ff-only && sudo systemctl restart soc-traffic-light.service'
+ssh burgan.arachnoid.net.au 'cd ~/soc_traffic_light && git pull --ff-only && sudo systemctl restart soc-traffic-light.service'
 ```
 
 Restart even after template-only changes, because Flask caches templates. bongo picks up
 kiosk changes on the page's 15-minute self-reload.
 
-To install from scratch (on pignus, or another host pointing at a different upstream):
+To install from scratch (on burgan, or another host pointing at a different upstream):
 
 ```bash
 git clone https://github.com/glenmo/soc_traffic_light.git ~/soc_traffic_light
 cd ~/soc_traffic_light
-sudo bash install.sh --upstream http://localhost:8100 --port 8765 --site-name "Wombat Hollow Microgrid"
+sudo bash install.sh --upstream http://localhost:8100 --port 8766 --site-name "Wombat Hollow Microgrid"
 ```
 
 desky also runs a LAN copy at `http://desky.local:8765/` (`--upstream http://rubberduck.local:5000`).
@@ -80,7 +82,7 @@ the process restarts it on the new code.)
 
 ```
 --host           Flask listen address              (default: 0.0.0.0)
---port           Flask listen port                 (default: 8080; pignus uses 8765)
+--port           Flask listen port                 (default: 8080; burgan uses 8766)
 --upstream       URL of microgrid_remote_monitor   (default: http://rubberduck.local:5000)
 --poll-interval  Seconds between upstream fetches  (default: 5)
 --request-timeout HTTP timeout per upstream call   (default: 4)
@@ -100,12 +102,12 @@ the process restarts it on the new code.)
 4. Enables + starts it
 
 Its own defaults are `--port 8080`, `--upstream http://rubberduck.local:5000` and
-`--site-name Mooramoora`, so pass the pignus values shown above.
+`--site-name Mooramoora`, so pass the burgan values shown above.
 
 ```
 sudo bash install.sh \
     --upstream http://localhost:8100 \
-    --port 8765 \
+    --port 8766 \
     --green-min 70 \
     --orange-min 40 \
     --site-name "Wombat Hollow Microgrid"
@@ -147,16 +149,16 @@ Example `/api/soc` response:
 }
 ```
 
-## Apache (pignus)
+## Apache (burgan)
 
 The app is served from `/etc/apache2/sites-available/monitor.mooramoora.org.au.conf`. The parts
 that reach it, in config order:
 
 ```apache
 # This app's API endpoints, above the /api/ catch-all that goes to server_app.py on :8100
-ProxyPass        /api/soc    http://127.0.0.1:8765/api/soc
-ProxyPass        /api/extras http://127.0.0.1:8765/api/extras
-ProxyPass        /healthz    http://127.0.0.1:8765/healthz
+ProxyPass        /api/soc    http://127.0.0.1:8766/api/soc
+ProxyPass        /api/extras http://127.0.0.1:8766/api/extras
+ProxyPass        /healthz    http://127.0.0.1:8766/healthz
 ProxyPass        /api/       http://127.0.0.1:8100/api/
 
 # ... other apps (/advanced/, /ev/, /comfort/, /hotwater/, /weather/, ...) and the
@@ -164,14 +166,14 @@ ProxyPass        /api/       http://127.0.0.1:8100/api/
 
 # Public front page at exactly /. The empty () is needed: a ProxyPassMatch target with
 # no backreference gets the request path appended, so / would become /home/ (a 404).
-ProxyPassMatch   ^/()$ http://127.0.0.1:8765/home$1
+ProxyPassMatch   ^/()$ http://127.0.0.1:8766/home$1
 
 # Traffic light page at /basic/, then the catch-all (/kiosk, /mesh, /mesh/data, ...)
 RewriteRule ^/basic$ /basic/ [R=301,L]
-ProxyPass        /basic/     http://127.0.0.1:8765/
-ProxyPassReverse /basic/     http://127.0.0.1:8765/
-ProxyPass        /           http://127.0.0.1:8765/
-ProxyPassReverse /           http://127.0.0.1:8765/
+ProxyPass        /basic/     http://127.0.0.1:8766/
+ProxyPassReverse /basic/     http://127.0.0.1:8766/
+ProxyPass        /           http://127.0.0.1:8766/
+ProxyPassReverse /           http://127.0.0.1:8766/
 ```
 
 Because `/api/` belongs to :8100, new data endpoints for this app need a path outside `/api/`
@@ -191,11 +193,11 @@ a wall display:
 
 ## Public front page (`/`)
 
-`https://monitor.mooramoora.org.au/` is `templates/home.html` (route `/home`; pignus's Apache
+`https://monitor.mooramoora.org.au/` is `templates/home.html` (route `/home`; burgan's Apache
 sends exactly `/` there with a `ProxyPassMatch`). It shows a live, scaled preview tile of each
 public screen in the kiosk rotation (`/kiosk`, `/weather/`, `/basic/`), each linking to the page.
 `/mesh` is left out because it needs a viewer token. Framed in a tile, `/kiosk` skips its own
-rotation. The password-protected tile page of every web app on pignus (web-index.service) is at
+rotation. The password-protected tile page of every web app on burgan (web-index.service) is at
 `/overview/`.
 
 ## Lodge kiosk: MooraMoora mesh page
@@ -220,7 +222,7 @@ Two files next to `app.py` configure it. Both are git-ignored and should be mode
 | `mesh_psk.txt` | The channel key in base64, as in the channel URL. Without it the feed is off. |
 | `mesh_token.txt` | One viewer per line, `<name> <token>` (e.g. `bongo …`, `glen …`). `/mesh` and `/mesh/data` answer only with `?k=<token>` and return 404 otherwise, including when this file is missing. It is re-read on every request, so add or delete a line to grant or revoke access without a restart. |
 
-The data endpoint is `/mesh/data`, not under `/api/`: pignus's Apache sends `/api/` to the advanced dashboard on port 8100.
+The data endpoint is `/mesh/data`, not under `/api/`: burgan's Apache sends `/api/` to the advanced dashboard on port 8100.
 
 bongo opens `/kiosk?mesh=<token>`; its `autostart` reads the token from `~/.config/kiosk-mesh-token`.
 Anyone else with a token opens `/mesh?k=<token>` directly; on a phone the page switches to a scrolling layout.

@@ -3,7 +3,7 @@
 SOC Traffic Light — simple microgrid SOC status page.
 
 Fetches battery SOC + battery power from an upstream microgrid_remote_monitor
-instance (the existing Flask app on rubberduck.local, or the pignus mirror)
+instance (the existing Flask app on rubberduck.local, or the burgan mirror)
 and serves a stripped-down traffic-light dashboard:
 
   - SP Pro on the left, Solis on the right
@@ -22,7 +22,7 @@ Typical deployment:
   # On desky.local (LAN dashboard)
   python3 app.py --upstream http://rubberduck.local:5000
 
-  # On pignus (internet mirror — points at the existing server_app on the VPS)
+  # On burgan (internet mirror — points at the existing server_app on the VPS)
   python3 app.py --upstream http://localhost:8100 --port 8080
 """
 

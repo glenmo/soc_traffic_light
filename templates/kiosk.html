@@ -157,6 +157,11 @@
   .view { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg);
           opacity:0; pointer-events:none; transition:opacity .8s; z-index:10; }
   .view.show { opacity:1; }
+  /* Panorama photos (static/pano/), every fifth view: panned end to end over the view's 15 s. */
+  #pano { overflow:hidden; background:#000; }
+  #pano img { position:absolute; left:0; top:0; }
+  #pano .cap { position:absolute; left:32px; bottom:28px; font-size:34px; font-weight:600;
+               text-shadow:0 2px 8px rgba(0,0,0,.85); }
   /* Time left until the next view, across the bottom of every view (sits above the iframes). */
   #viewbar { position:absolute; left:0; bottom:0; height:6px; width:100%; background:var(--blue);
              opacity:.7; transform-origin:0 50%; transform:scaleX(0); z-index:11; pointer-events:none; }
@@ -759,8 +764,40 @@ addEventListener("resize", ()=>{ fitKiosk(); fitEvents(); }); fitKiosk();
 // Landscape (kiosk) screens rotate every 15 s: this page, /weather/ (weather_monitor in
 // microgrid_remote_monitor), /basic/ (battery state of charge), then /mesh when the URL carries
 // bongo's ?mesh=<token>. The / page is password-protected now, so it's left out. Views stay loaded
-// in iframes so they keep polling.
-const VIEW_MS = 15000;
+// in iframes so they keep polling. Every fifth view is instead a panorama from static/pano/, in a
+// shuffled order that repeats only once all have been shown; the rotation then carries on.
+const VIEW_MS = 15000, PANO_EVERY = 5;
+const PANOS = {{ panos|tojson }};
+const panoCaption = f => f.replace(/\.[^.]+$/, "").replace(/^\d+_/, "").replace(/_/g, " ");
+function panoView(){
+  const v = document.createElement("div");
+  v.id = "pano"; v.className = "view";
+  v.innerHTML = '<img alt=""><div class="cap"></div>';
+  document.body.appendChild(v);
+  const img = v.querySelector("img"), order = [];
+
+  const pick = () => {
+    if (!order.length) {
+      order.push(...PANOS);
+      for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(Math.random()*(k+1)); [order[k], order[j]] = [order[j], order[k]]; }
+    }
+    const f = order.shift();
+    new Image().src = "/static/pano/" + encodeURIComponent(f);   // preload for its turn
+    return f;
+  };
+  let next = pick();
+  v.showNext = () => {
+    const f = next; next = pick();
+    img.getAnimations().forEach(a => a.cancel());
+    img.src = "/static/pano/" + encodeURIComponent(f);
+    img.alt = v.querySelector(".cap").textContent = panoCaption(f);
+    // Pan from the left/top edge to the right/bottom one (panoramas are stored at least 1920x1080).
+    img.decode().then(() => img.animate(
+      [{transform:"translate(0,0)"}, {transform:`translate(${1920-img.naturalWidth}px,${1080-img.naturalHeight}px)`}],
+      {duration:VIEW_MS, easing:"ease-in-out", fill:"forwards"})).catch(e => console.warn(e));
+  };
+  return v;
+}
 function cycleViews(){
   const views = [["/weather/", "Lodge weather"], ["/basic/", "Battery state of charge"]];
   const meshKey = new URLSearchParams(location.search).get("mesh");
@@ -776,10 +813,13 @@ function cycleViews(){
   document.body.appendChild(bar);
   const restartBar = () => { bar.classList.remove("run"); void bar.offsetWidth; bar.classList.add("run"); };
   restartBar();
-  let i = 0;  // 0 = this page, 1.. = frames
+  const pano = PANOS.length ? panoView() : null;
+  let i = 0, step = 0;  // i: 0 = this page, 1.. = frames
   setInterval(() => {
-    i = (i + 1) % (frames.length + 1);
-    frames.forEach((f, n) => f.classList.toggle("show", !MOBILE.matches && n === i - 1));
+    const photo = !!pano && ++step % PANO_EVERY === 0;
+    if (photo) pano.showNext(); else i = (i + 1) % (frames.length + 1);
+    frames.forEach((f, n) => f.classList.toggle("show", !MOBILE.matches && !photo && n === i - 1));
+    if (pano) pano.classList.toggle("show", !MOBILE.matches && photo);
     restartBar();
   }, VIEW_MS);
 }

@@ -28,6 +28,7 @@ Typical deployment:
 
 import argparse
 import logging
+import os
 import re
 import threading
 import time
@@ -339,8 +340,12 @@ def home():
 @app.route("/kiosk")
 @app.route("/kiosk/")
 def kiosk():
-    """Lodge kiosk page for the Lodge kitchen kiosk's 1920x1080 screen (bongo)."""
-    return render_template("kiosk.html")
+    """Lodge kiosk page for the Lodge kitchen kiosk's 1920x1080 screen (bongo).
+    Every photo in static/pano/ joins the rotation; add or remove files there, no code change."""
+    pano_dir = os.path.join(app.static_folder, "pano")
+    panos = sorted(f for f in os.listdir(pano_dir) if f.lower().endswith((".jpg", ".jpeg"))) \
+        if os.path.isdir(pano_dir) else []
+    return render_template("kiosk.html", panos=panos)
 
 
 # --------------------------------------------------------------------------- #
